@@ -58,7 +58,7 @@ func main() {
 					return
 				}
 			case key.Event:
-				manage_keys(ev, window, scr, sz, cp)
+				manageKeys(ev, window, scr, sz, cp)
 			case error:
 				log.Print(ev)
 			case size.Event:
@@ -71,7 +71,7 @@ func main() {
 	})
 }
 
-func manage_keys(ev key.Event, window screen.Window, scr screen.Screen, sz size.Event, cp *ComplexPlane) {
+func manageKeys(ev key.Event, window screen.Window, scr screen.Screen, sz size.Event, cp *ComplexPlane) {
 	if ev.Direction == key.DirNone || ev.Direction == key.DirRelease {
 		return
 	}
@@ -102,6 +102,9 @@ func manage_keys(ev key.Event, window screen.Window, scr screen.Screen, sz size.
 	case key.CodePageDown:
 		cp.radius *= ZOOM_SPEED
 		updateComplexPlane(cp, sz.WidthPx, sz.HeightPx)
+		drawFrame(window, scr, sz, cp)
+	case key.CodeHome:
+		cp = newComplexPlane(PLANE_CENTRE_START, PLANE_RADIUS_START, START_WINDOW_WIDTH, START_WINDOW_HEIGHT)
 		drawFrame(window, scr, sz, cp)
 	}
 }

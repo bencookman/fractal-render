@@ -27,8 +27,9 @@ func mandelbrotRGBA(n_iters int, z_end complex128) color.RGBA {
 	}
 	// n := math.Sqrt(real(z_end)*real(z_end) + imag(z_end)*imag(z_end))
 	// b := uint8(math.Round(math.Min(255, 255*math.Exp(-(n-MAX_RADIUS)))))
-	var b uint8 = 255
+	b := uint8(math.Round(float64(n_iters) / float64(MAX_ITERS) * float64(255)))
+	// var b uint8 = 255
 	rgba := color.RGBA{0x00, 0x00, b, 0xff}
-
+	// rgba := complexToRGBA(z_end)
 	return rgba
 }
