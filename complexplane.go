@@ -8,6 +8,13 @@ import (
 	"math"
 )
 
+const (
+	PLANE_RADIUS_START float64    = 2.0
+	PLANE_CENTRE_START complex128 = complex(0.0, 0.0)
+	TRANSLATE_SPEED    float64    = 1.0
+	ZOOM_SPEED         float64    = 2.0
+)
+
 type ComplexPlane struct {
 	centre complex128
 	radius float64
