@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"log"
 	"os"
+	"time"
 
 	"golang.org/x/exp/shiny/driver"
 	"golang.org/x/exp/shiny/screen"
@@ -15,9 +16,10 @@ import (
 )
 
 const (
-	START_WINDOW_WIDTH  int    = 1000
-	START_WINDOW_HEIGHT int    = 1000
-	WINDOW_TITLE        string = "Fractal Render"
+	START_WINDOW_WIDTH  int           = 800
+	START_WINDOW_HEIGHT int           = 600
+	WINDOW_TITLE        string        = "Fractal Render"
+	PROFILE_PERIOD      time.Duration = 10.0 * time.Second
 )
 
 var (
@@ -32,18 +34,15 @@ var (
 
 	key_increase_iters = key.CodeEqualSign
 	key_decrease_iters = key.CodeHyphenMinus
+
+	key_switch_mandel = key.CodeM
 )
 
-var plane_move_keys = []key.Code{
-	key_move_left,
-	key_move_right,
-	key_move_up,
-	key_move_down,
-	key_zoom_in,
-	key_zoom_out,
-}
+var (
+	mandelInJulia bool = false
+)
 
-func operateWindow(cp *ComplexPlane) {
+func operateWindow() {
 	driver.Main(func(scr screen.Screen) {
 		window, err := scr.NewWindow(&screen.NewWindowOptions{
 			Title:  WINDOW_TITLE,
@@ -65,24 +64,31 @@ func operateWindow(cp *ComplexPlane) {
 					os.Exit(0)
 				}
 			case key.Event:
-				manageKeys(ev, window, scr, sz, cp)
+				manageKeys(ev, window, scr, sz)
 			case error:
 				log.Print(ev)
 			case size.Event:
 				sz = ev
 				log.Println("Window resizing to", sz)
-				updateComplexPlane(cp, sz.WidthPx, sz.HeightPx)
+				updateComplexPlane(mv.cp, sz.WidthPx, sz.HeightPx)
+				updateComplexPlane(jv.cp, sz.WidthPx, sz.HeightPx)
 			case paint.Event:
-				drawFrame(window, scr, sz, cp)
+				drawFrame(window, scr, sz)
 			}
 		}
 	})
 
 }
 
-func manageKeys(ev key.Event, window screen.Window, scr screen.Screen, sz size.Event, cp *ComplexPlane) {
+func manageKeys(ev key.Event, window screen.Window, scr screen.Screen, sz size.Event) {
 	if ev.Direction == key.DirNone || ev.Direction == key.DirRelease {
 		return
+	}
+	var cp *ComplexPlane
+	if mandelInJulia {
+		cp = jv.cp
+	} else {
+		cp = mv.cp
 	}
 	switch ev.Code {
 	case key.CodeEscape:
@@ -91,40 +97,55 @@ func manageKeys(ev key.Event, window screen.Window, scr screen.Screen, sz size.E
 	case key_move_left:
 		cp.centre -= complex(TRANSLATE_SPEED*cp.radius, 0.0)
 		updateComplexPlane(cp, sz.WidthPx, sz.HeightPx)
-		drawFrame(window, scr, sz, cp)
 	case key_move_right:
 		cp.centre += complex(TRANSLATE_SPEED*cp.radius, 0.0)
 		updateComplexPlane(cp, sz.WidthPx, sz.HeightPx)
-		drawFrame(window, scr, sz, cp)
 	case key_move_up:
 		cp.centre -= complex(0.0, TRANSLATE_SPEED*cp.radius)
 		updateComplexPlane(cp, sz.WidthPx, sz.HeightPx)
-		drawFrame(window, scr, sz, cp)
 	case key_move_down:
 		cp.centre += complex(0.0, TRANSLATE_SPEED*cp.radius)
 		updateComplexPlane(cp, sz.WidthPx, sz.HeightPx)
-		drawFrame(window, scr, sz, cp)
 	case key_zoom_in:
 		cp.radius /= ZOOM_SPEED
 		updateComplexPlane(cp, sz.WidthPx, sz.HeightPx)
-		drawFrame(window, scr, sz, cp)
 	case key_zoom_out:
 		cp.radius *= ZOOM_SPEED
 		updateComplexPlane(cp, sz.WidthPx, sz.HeightPx)
-		drawFrame(window, scr, sz, cp)
 	case key_home:
-		cp = newComplexPlane(PLANE_CENTRE_START, PLANE_RADIUS_START, START_WINDOW_WIDTH, START_WINDOW_HEIGHT)
-		drawFrame(window, scr, sz, cp)
+		if mandelInJulia {
+			jv.cp = newComplexPlane(PLANE_CENTRE_START, PLANE_RADIUS_START, START_WINDOW_WIDTH, START_WINDOW_HEIGHT)
+		} else {
+			mv.cp = newComplexPlane(PLANE_CENTRE_START, PLANE_RADIUS_START, START_WINDOW_WIDTH, START_WINDOW_HEIGHT)
+		}
+		log.Println(mv.cp)
+		log.Println(jv.cp)
+		updateComplexPlane(cp, sz.WidthPx, sz.HeightPx)
 	case key_increase_iters:
-		increaseIters()
-		drawFrame(window, scr, sz, cp)
+		if mandelInJulia {
+			increaseJuliaIters()
+		} else {
+			increaseMandelbrotIters()
+		}
 	case key_decrease_iters:
-		decreaseIters()
-		drawFrame(window, scr, sz, cp)
+		if mandelInJulia {
+			decreaseJuliaIters()
+		} else {
+			decreaseMandebrotIters()
+		}
+	case key_switch_mandel:
+		mandelInJulia = !mandelInJulia
+		if mandelInJulia {
+			jv.c = mv.cp.centre
+			jv.cp = newComplexPlane(PLANE_CENTRE_START, PLANE_RADIUS_START, START_WINDOW_WIDTH, START_WINDOW_HEIGHT)
+			updateComplexPlane(jv.cp, sz.WidthPx, sz.HeightPx)
+		}
 	}
+
+	drawFrame(window, scr, sz)
 }
 
-func drawFrame(window screen.Window, scr screen.Screen, sz size.Event, cp *ComplexPlane) {
+func drawFrame(window screen.Window, scr screen.Screen, sz size.Event) {
 	// Default to white screen
 	window.Fill(sz.Bounds(), color.Black, screen.Src)
 
@@ -135,7 +156,7 @@ func drawFrame(window screen.Window, scr screen.Screen, sz size.Event, cp *Compl
 		log.Fatal(err)
 	}
 	defer img_buf.Release()
-	fillImage(img_buf.RGBA(), cp)
+	fillImage(img_buf.RGBA())
 
 	// Create from buffer and draw it
 	t0, err := scr.NewTexture(size0)
@@ -150,8 +171,14 @@ func drawFrame(window screen.Window, scr screen.Screen, sz size.Event, cp *Compl
 	window.Publish()
 }
 
-func fillImage(pix_buf *image.RGBA, cp *ComplexPlane) {
+func fillImage(pix_buf *image.RGBA) {
 	bounds := pix_buf.Bounds()
+	var cp *ComplexPlane
+	if mandelInJulia {
+		cp = jv.cp
+	} else {
+		cp = mv.cp
+	}
 	for i_y := bounds.Min.Y; i_y < bounds.Max.Y; i_y++ {
 		for i_x := bounds.Min.X; i_x < bounds.Max.X; i_x++ {
 			z := screenToPlaneCoords(i_x, i_y, bounds, cp)
@@ -163,10 +190,14 @@ func fillImage(pix_buf *image.RGBA, cp *ComplexPlane) {
 
 // Render behaviour determined by this function
 func rgbaFromComplex(z complex128) color.RGBA {
-	n_iters, z_end := mandelbrotIterate(z)
-	rgba := mandelbrotRGBA(n_iters, z_end)
-	// z_out := complexPoly(z)
-	// rgba := complexToRGBA(z_out)
+	var rgba color.RGBA
+	if mandelInJulia {
+		n_iters, z_end := juliaIterate(z)
+		rgba = juliaRGBA(n_iters, z_end)
+	} else {
+		n_iters, z_end := mandelbrotIterate(z)
+		rgba = mandelbrotRGBA(z, n_iters, z_end)
+	}
 	return rgba
 
 }
